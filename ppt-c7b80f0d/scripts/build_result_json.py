@@ -21,12 +21,9 @@ def sha256_file(path: Path) -> str:
 
 def verify_artifact(path_str: str) -> Dict[str, Any]:
     p = Path(path_str)
-    if not p.exists() or not p.is_file():
+    if not p.exists():
         return {"path": str(p), "exists": False, "bytes": 0, "sha256": None}
-    sz = p.stat().st_size
-    if sz == 0:
-        return {"path": str(p), "exists": False, "bytes": 0, "sha256": None, "error": "empty_zero_byte_file"}
-    return {"path": str(p), "exists": True, "bytes": sz, "sha256": sha256_file(p)}
+    return {"path": str(p), "exists": True, "bytes": p.stat().st_size, "sha256": sha256_file(p)}
 
 
 def main() -> int:
@@ -40,7 +37,6 @@ def main() -> int:
     parser.add_argument("--changelog-json", default="")
     parser.add_argument("--audit-json", default="")
     parser.add_argument("--uncertainty", action="append", default=[])
-    parser.add_argument("--extra-fields-json", default="", help="Optional JSON file with extra contract fields to merge safely")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
@@ -88,14 +84,6 @@ def main() -> int:
         },
         "uncertainties": uncertainties,
     }
-
-    if args.extra_fields_json and Path(args.extra_fields_json).exists():
-        extra_data = json.loads(Path(args.extra_fields_json).read_text(encoding="utf-8-sig"))
-        if isinstance(extra_data, dict):
-            protected = {"schema_version", "case_id", "status", "generated_at_utc", "editable_source", "exports", "audit_summary"}
-            for ek, ev in extra_data.items():
-                if ek not in protected:
-                    result[ek] = ev
 
     # Check output_contract compliance
     contract = case_data.get("output_contract")

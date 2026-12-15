@@ -47,79 +47,24 @@ def extract_master_theme_fonts(prs: Any) -> Dict[str, str]:
     return fonts
 
 
-def _srgb_lum(rgb: Any) -> float:
-    def _lin(c: float) -> float:
-        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-    return 0.2126 * _lin(rgb[0] / 255.0) + 0.7152 * _lin(rgb[1] / 255.0) + 0.0722 * _lin(rgb[2] / 255.0)
-
-
-def contrast_ratio(rgb1: Any, rgb2: Any) -> float:
-    l1, l2 = _srgb_lum(rgb1), _srgb_lum(rgb2)
-    hi, lo = max(l1, l2), min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
-
-
 def contrast_rgb(bg_rgb: Any):
     """Return high-contrast WCAG dark or white RGBColor for the given background RGBColor."""
     from pptx.dml.color import RGBColor  # type: ignore
 
-    dark = RGBColor(0x0F, 0x17, 0x2A)
-    white = RGBColor(0xFF, 0xFF, 0xFF)
-    return dark if contrast_ratio(bg_rgb, dark) >= contrast_ratio(bg_rgb, white) else white
+    r, g, b = bg_rgb[0] / 255.0, bg_rgb[1] / 255.0, bg_rgb[2] / 255.0
+    luma = 0.299 * r + 0.587 * g + 0.114 * b
+    return RGBColor(0x0F, 0x17, 0x2A) if luma > 0.62 else RGBColor(0xFF, 0xFF, 0xFF)
 
 
-def ensure_dark_on_light(rgb: Any, bg_rgb: Any = None, min_ratio: float = 4.6):
-    """Darken primary/accent ink until it meets WCAG AA (>=4.6:1) on light slide surfaces."""
+def ensure_dark_on_light(rgb: Any):
+    """Keep primary/accent ink readable on light card surfaces (#F8FAFC)."""
     from pptx.dml.color import RGBColor  # type: ignore
 
-    bg = bg_rgb if bg_rgb is not None else RGBColor(0xF8, 0xFA, 0xFC)
-    cur = rgb
-    for _ in range(12):
-        if contrast_ratio(cur, bg) >= min_ratio:
-            return cur
-        cur = RGBColor(max(0, int(cur[0] * 0.78)), max(0, int(cur[1] * 0.78)), max(0, int(cur[2] * 0.78)))
-    return cur
-
-
-def set_ph_rect(ph: Any, left: Any = None, top: Any = None, width: Any = None, height: Any = None) -> None:
-    """Safely update placeholder geometry without triggering python-pptx's zero-xfrm teleport bug."""
-    ol, ot, ow, oh = ph.left, ph.top, ph.width, ph.height
-    ph.left = ol if left is None else int(left)
-    ph.top = ot if top is None else int(top)
-    ph.width = ow if width is None else int(width)
-    ph.height = oh if height is None else int(height)
-
-
-def set_run_font(run: Any, font_name: str) -> None:
-    """Bind both Latin (<a:latin>) and East Asian (<a:ea>) font families in valid OOXML order."""
-    from lxml import etree  # type: ignore
-
-    run.font.name = font_name
-    rPr = run._r.get_or_add_rPr()
-    a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
-    ea_tag = f"{{{a_ns}}}ea"
-    ea = rPr.find(ea_tag)
-    if ea is None:
-        ea = etree.Element(ea_tag)
-        latin = rPr.find(f"{{{a_ns}}}latin")
-        if latin is not None:
-            latin.addnext(ea)
-        else:
-            rPr.append(ea)
-    ea.set("typeface", font_name)
-
-
-def suppress_paragraph_bullet(para: Any) -> None:
-    """Emit <a:buNone/> on a paragraph so subheaders inside native BODY placeholders never show a bullet dot."""
-    from lxml import etree  # type: ignore
-
-    a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
-    pPr = para._p.get_or_add_pPr()
-    for tag in ("buChar", "buAutoNum", "buBlip", "buNone"):
-        old = pPr.find(f"{{{a_ns}}}{tag}")
-        if old is not None:
-            pPr.remove(old)
-    etree.SubElement(pPr, f"{{{a_ns}}}buNone")
+    r, g, b = rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0
+    luma = 0.299 * r + 0.587 * g + 0.114 * b
+    if luma > 0.58:
+        return RGBColor(int(rgb[0] * 0.52), int(rgb[1] * 0.52), int(rgb[2] * 0.52))
+    return rgb
 
 
 def title_font_pt(title_txt: str, base_pt: float = 23.0) -> float:
@@ -330,6 +275,76 @@ def add_fitted_picture(slide: Any, img_path: Path, left_in: float, top_in: float
     return x, y, w, h
 
 
+def set_ph_rect(shape: Any, left: Optional[int] = None, top: Optional[int] = None, width: Optional[int] = None, height: Optional[int] = None) -> None:
+    cur_l, cur_t, cur_w, cur_h = int(shape.left), int(shape.top), int(shape.width), int(shape.height)
+    shape.left = cur_l if left is None else int(left)
+    shape.top = cur_t if top is None else int(top)
+    shape.width = cur_w if width is None else int(width)
+    shape.height = cur_h if height is None else int(height)
+
+
+def bind_run_font(run: Any, font_name: str) -> None:
+    from pptx.oxml.ns import qn  # type: ignore
+    from pptx.oxml.xmlchemy import OxmlElement  # type: ignore
+
+    run.font.name = font_name
+    try:
+        rPr = run._r.get_or_add_rPr()
+        ea = rPr.find(qn("a:ea"))
+        if ea is None:
+            ea = OxmlElement("a:ea")
+            latin = rPr.find(qn("a:latin"))
+            if latin is not None:
+                latin.addnext(ea)
+            else:
+                rPr.append(ea)
+        ea.set("typeface", font_name)
+    except Exception:
+        pass
+
+
+def suppress_paragraph_bullet(p: Any) -> None:
+    from pptx.oxml.ns import qn  # type: ignore
+    from pptx.oxml.xmlchemy import OxmlElement  # type: ignore
+
+    try:
+        pPr = p._p.get_or_add_pPr()
+        for tag in ("a:buChar", "a:buAutoNum", "a:buBlip", "a:buNone"):
+            old = pPr.find(qn(tag))
+            if old is not None:
+                pPr.remove(old)
+        bu_none = OxmlElement("a:buNone")
+        inserted = False
+        for after_tag in ("a:tabLst", "a:defRPr", "a:extLst"):
+            node = pPr.find(qn(after_tag))
+            if node is not None:
+                node.addprevious(bu_none)
+                inserted = True
+                break
+        if not inserted:
+            pPr.append(bu_none)
+    except Exception:
+        pass
+
+
+def detect_dark_template_bg(prs: Any) -> bool:
+    try:
+        ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main", "p": "http://schemas.openxmlformats.org/presentationml/2006/main"}
+        candidates = [prs.slide_masters[0]._element]
+        if len(prs.slide_layouts) > 1:
+            candidates.append(prs.slide_layouts[1]._element)
+        for el in candidates:
+            srgb = el.find(".//p:bg//a:solidFill/a:srgbClr", ns)
+            if srgb is not None and len(srgb.attrib.get("val", "")) == 6:
+                val = srgb.attrib["val"]
+                r, g, b = int(val[0:2], 16) / 255.0, int(val[2:4], 16) / 255.0, int(val[4:6], 16) / 255.0
+                if (0.2126 * r + 0.7152 * g + 0.0722 * b) < 0.30:
+                    return True
+    except Exception:
+        pass
+    return False
+
+
 def populate_bullets(
     tf: Any,
     bullets: List[str],
@@ -353,8 +368,8 @@ def populate_bullets(
     line_sp = 1.18
     after_pt = 7.0
     if box_w_in > 0.5 and box_h_in > 0.5 and bullets:
-        for cand_pt in (font_pt, font_pt - 1.0, font_pt - 2.0, font_pt - 3.0, 12.5):
-            pt_try = max(12.5, cand_pt)
+        for cand_pt in (font_pt, font_pt - 1.0, font_pt - 2.0, font_pt - 3.0, 12.0):
+            pt_try = max(12.0, cand_pt)
             chars_per_line = max(14.0, (box_w_in * 72.0 - 12.0) / (pt_try * 0.55))
             est_lines = 1.4 if subheader else 0.0
             for b in bullets:
@@ -368,11 +383,11 @@ def populate_bullets(
             line_sp = 1.12
             after_pt = 4.5
     else:
-        total_chars = sum(len(str(b)) for b in bullets)
+        total_chars = sum(sum(1.85 if ord(ch) > 0x2E80 else 1.0 for ch in str(b)) for b in bullets)
         if len(bullets) >= 5 or total_chars > 360:
             eff_pt = max(13.0, font_pt - 1.5)
         if total_chars > 520:
-            eff_pt = max(12.5, font_pt - 2.5)
+            eff_pt = max(12.0, font_pt - 2.5)
 
     if subheader:
         p = tf.paragraphs[0]
@@ -382,7 +397,7 @@ def populate_bullets(
         if is_placeholder:
             suppress_paragraph_bullet(p)
         for r in p.runs:
-            set_run_font(r, font_name)
+            bind_run_font(r, font_name)
             r.font.size = Pt(eff_pt + 1.5)
             r.font.bold = True
             r.font.color.rgb = accent_color or text_color
@@ -392,14 +407,13 @@ def populate_bullets(
         first_para = False
         b_str = str(b).strip()
         if is_placeholder:
-            # Native BODY/OBJECT placeholders already supply template bullets; strip redundant prefix to prevent "•  •"
-            p.text = b_str.lstrip("•▪").strip() if b_str.startswith(("•", "▪")) else b_str
+            p.text = b_str.lstrip("•▪- ").strip() if b_str.startswith(("• ", "▪ ", "- ")) else b_str
         else:
             p.text = f"• {b_str}" if not b_str.startswith(("•", "-", "▪")) else b_str
         p.space_after = Pt(after_pt)
         p.line_spacing = line_sp
         for r in p.runs:
-            set_run_font(r, font_name)
+            bind_run_font(r, font_name)
             r.font.size = Pt(eff_pt)
             r.font.color.rgb = text_color
 
@@ -454,11 +468,13 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
     has_template = bool(template_path and template_path.exists())
     inherited_theme: Dict[str, str] = {}
     inherited_fonts: Dict[str, str] = {}
+    is_dark_bg = False
     if has_template:
         prs = Presentation(str(template_path))
         clear_existing_slides(prs)
         inherited_theme = extract_master_theme_colors(prs)
         inherited_fonts = extract_master_theme_fonts(prs)
+        is_dark_bg = detect_dark_template_bg(prs)
         if inherited_theme.get("dk2") or inherited_theme.get("accent1"):
             c_primary = hex_to_rgb(inherited_theme.get("dk2") or inherited_theme["accent1"])
         if inherited_theme.get("accent1"):
@@ -467,7 +483,10 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
             c_highlight = hex_to_rgb(inherited_theme["accent2"])
         if inherited_theme.get("accent3"):
             c_positive = hex_to_rgb(inherited_theme["accent3"])
-        if inherited_theme.get("dk1"):
+        if is_dark_bg:
+            c_dark = hex_to_rgb("#FFFFFF")
+            c_muted = hex_to_rgb("#CBD5E1")
+        elif inherited_theme.get("dk1"):
             c_dark = hex_to_rgb(inherited_theme["dk1"])
     else:
         prs = Presentation()
@@ -485,7 +504,7 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
     c_accent_ink = ensure_dark_on_light(c_accent)
     c_highlight_ink = ensure_dark_on_light(c_highlight)
     c_positive_ink = ensure_dark_on_light(c_positive)
-    is_zh_deck = has_cjk(raw_blob)
+    c_tbl_ink = hex_to_rgb("#0F172A")
     auto_uncertainties: List[Dict[str, Any]] = []
 
     sw_in = prs.slide_width / 914400.0
@@ -515,29 +534,18 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
         reused_native_ph = False
         if ltype == "title":
             if has_template and slide.shapes.title is not None:
-                t_sh = slide.shapes.title
-                kept_phs.add(t_sh.placeholder_format.idx)
-                if sw_in > 11.5 and (t_sh.width / 914400.0) < sw_in * 0.74:
-                    set_ph_rect(t_sh, left=Inches(0.8), width=Inches(sw_in - 1.6))
-                t_sh.text = title_txt
-                t_sh.text_frame.word_wrap = True
-                cover_pt = title_font_pt(title_txt, base_pt=32.0)
-                for p in t_sh.text_frame.paragraphs:
+                kept_phs.add(slide.shapes.title.placeholder_format.idx)
+                slide.shapes.title.text = title_txt
+                for p in slide.shapes.title.text_frame.paragraphs:
                     for r in p.runs:
-                        set_run_font(r, font_name)
-                        r.font.size = Pt(cover_pt)
-                        r.font.bold = True
+                        r.font.name = font_name
                 sub_ph = next((ph for ph in slide.placeholders if "SUBTITLE" in str(ph.placeholder_format.type).upper() or ph.placeholder_format.idx == 1), None)
                 if sub_ph is not None and (subtitle_txt or claim_txt):
                     kept_phs.add(sub_ph.placeholder_format.idx)
-                    if sw_in > 11.5 and (sub_ph.width / 914400.0) < sw_in * 0.74:
-                        set_ph_rect(sub_ph, left=Inches(0.8), width=Inches(sw_in - 1.6))
                     sub_ph.text = "\n".join(x for x in (subtitle_txt, claim_txt) if x)
-                    sub_ph.text_frame.word_wrap = True
                     for p in sub_ph.text_frame.paragraphs:
                         for r in p.runs:
-                            set_run_font(r, font_name)
-                            r.font.size = Pt(16.0)
+                            r.font.name = font_name
                 remove_unused_body_placeholders(slide, kept_phs)
             else:
                 # Clean fallback academic title slide
@@ -557,10 +565,10 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                 p0 = tf.paragraphs[0]
                 p0.text = title_txt
                 for r in p0.runs:
-                    set_run_font(r, font_name)
+                    r.font.name = font_name
                     r.font.size = Pt(30)
                     r.font.bold = True
-                    r.font.color.rgb = c_primary_ink
+                    r.font.color.rgb = c_primary
 
                 if subtitle_txt or claim_txt:
                     tb2 = slide.shapes.add_textbox(Inches(0.8), Inches(4.4), Inches(sw_in - 1.6), Inches(1.6))
@@ -571,38 +579,36 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                         ps.text = subtitle_txt
                         ps.space_after = Pt(10)
                         for r in ps.runs:
-                            set_run_font(r, font_name)
+                            r.font.name = font_name
                             r.font.size = Pt(16)
                             r.font.color.rgb = c_muted
                     if claim_txt:
                         pc = tf2.add_paragraph() if subtitle_txt else tf2.paragraphs[0]
                         pc.text = claim_txt
                         for r in pc.runs:
-                            set_run_font(r, font_name)
+                            r.font.name = font_name
                             r.font.size = Pt(15)
                             r.font.italic = True
-                            r.font.color.rgb = c_accent_ink
+                            r.font.color.rgb = c_accent
         else:
             # ---- CONTENT SLIDE HEADER ----
             content_top = 1.35
             reused_native_ph = False
             if has_template and slide.shapes.title is not None:
-                t_sh = slide.shapes.title
-                kept_phs.add(t_sh.placeholder_format.idx)
-                # Safely expand under-scaled 4:3 title placeholders on 16:9 widescreen templates
-                if sw_in > 11.5 and (t_sh.width / 914400.0) < sw_in * 0.74:
-                    set_ph_rect(t_sh, left=Inches(0.55), top=Inches(0.28), width=Inches(sw_in - 1.1), height=Inches(0.82))
-                t_sh.text = title_txt
-                t_sh.text_frame.word_wrap = True
+                kept_phs.add(slide.shapes.title.placeholder_format.idx)
+                slide.shapes.title.text = title_txt
+                slide.shapes.title.text_frame.word_wrap = True
                 t_pt = title_font_pt(title_txt, base_pt=24.0)
-                for p in t_sh.text_frame.paragraphs:
+                for p in slide.shapes.title.text_frame.paragraphs:
                     p.alignment = PP_ALIGN.LEFT
                     for r in p.runs:
-                        set_run_font(r, font_name)
+                        bind_run_font(r, font_name)
                         r.font.size = Pt(t_pt)
                         r.font.bold = True
-                t_bottom = (t_sh.top + t_sh.height) / 914400.0
-                content_top = max(1.22, min(1.85, t_bottom + 0.14))
+                        if is_dark_bg:
+                            r.font.color.rgb = c_dark
+                t_bottom = (slide.shapes.title.top + slide.shapes.title.height) / 914400.0
+                content_top = max(1.25, min(1.85, t_bottom + 0.14))
             else:
                 hdr = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(sw_in), Inches(1.02))
                 hdr.fill.solid()
@@ -615,7 +621,7 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                 pt0 = tf_t.paragraphs[0]
                 pt0.text = title_txt
                 for r in pt0.runs:
-                    set_run_font(r, font_name)
+                    r.font.name = font_name
                     r.font.size = Pt(title_font_pt(title_txt, base_pt=23.0))
                     r.font.bold = True
                     r.font.color.rgb = c_on_primary
@@ -626,7 +632,7 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                 pn.alignment = PP_ALIGN.RIGHT
                 pn.text = f"{idx}/{len(slides_spec)}"
                 for r in pn.runs:
-                    set_run_font(r, font_name)
+                    r.font.name = font_name
                     r.font.size = Pt(12)
                     r.font.bold = True
                     r.font.color.rgb = c_on_primary
@@ -643,9 +649,9 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                 tf_c = cb_box.text_frame
                 tf_c.word_wrap = True
                 pc0 = tf_c.paragraphs[0]
-                pc0.text = f"{'核心结论：' if is_zh_deck else 'Key Claim: '}{claim_txt}"
+                pc0.text = f"Key Claim: {claim_txt}"
                 for r in pc0.runs:
-                    set_run_font(r, font_name)
+                    r.font.name = font_name
                     r.font.size = Pt(13.0)
                     r.font.bold = True
                     r.font.color.rgb = c_primary_ink
@@ -684,7 +690,7 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                         pcap.alignment = PP_ALIGN.CENTER
                         pcap.text = f"{ev_tag}{fobj['caption']}"
                         for r in pcap.runs:
-                            set_run_font(r, font_name)
+                            r.font.name = font_name
                             r.font.size = Pt(10.5)
                             r.font.italic = True
                             r.font.color.rgb = c_muted
@@ -717,7 +723,7 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                     pcap.alignment = PP_ALIGN.CENTER
                     pcap.text = f"{ev_tag}{fig_spec['caption']}"
                     for r in pcap.runs:
-                        set_run_font(r, font_name)
+                        r.font.name = font_name
                         r.font.size = Pt(11.0)
                         r.font.italic = True
                         r.font.color.rgb = c_muted
@@ -733,6 +739,16 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                 tbl_h = min(avail_h * (0.64 if bullets else 0.90), row_h_unit * n_r + 0.22)
                 tbl_shape = slide.shapes.add_table(n_r, n_c, Inches(0.55), Inches(content_top), Inches(avail_w), Inches(tbl_h))
                 tbl = tbl_shape.table
+                col_weights = []
+                for ci in range(n_c):
+                    mw = max(
+                        [sum(1.85 if ord(ch) > 0x2E80 else 1.0 for ch in headers_t[ci])]
+                        + [sum(1.85 if ord(ch) > 0x2E80 else 1.0 for ch in str(rd[ci])) for rd in rows_t if ci < len(rd)]
+                    )
+                    col_weights.append(max(4.0, min(32.0, mw)))
+                w_sum = sum(col_weights) or 1.0
+                for ci, cw in enumerate(col_weights):
+                    tbl.columns[ci].width = Inches(avail_w * (cw / w_sum))
 
                 for ci, htxt in enumerate(headers_t):
                     cell = tbl.cell(0, ci)
@@ -742,7 +758,7 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                     for p in cell.text_frame.paragraphs:
                         p.alignment = PP_ALIGN.CENTER
                         for r in p.runs:
-                            set_run_font(r, font_name)
+                            bind_run_font(r, font_name)
                             r.font.size = Pt(max(11.0, cell_pt + 0.5))
                             r.font.bold = True
                             r.font.color.rgb = c_on_primary
@@ -758,10 +774,10 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                         for p in cell.text_frame.paragraphs:
                             p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
                             for r in p.runs:
-                                set_run_font(r, font_name)
+                                bind_run_font(r, font_name)
                                 r.font.size = Pt(cell_pt)
                                 r.font.bold = is_hl
-                                r.font.color.rgb = c_dark
+                                r.font.color.rgb = c_tbl_ink
 
                 if bullets:
                     b_top = content_top + tbl_h + 0.18
@@ -783,21 +799,13 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                     reused_native_ph = True
                     kept_phs.add(dual_phs[0].placeholder_format.idx)
                     kept_phs.add(dual_phs[1].placeholder_format.idx)
-                    # Safely expand under-scaled 4:3 two-column placeholders on 16:9 widescreen templates
-                    r_edge = (dual_phs[1].left + dual_phs[1].width) / 914400.0
-                    if sw_in > 11.5 and r_edge < sw_in * 0.78:
-                        col_w_in = (avail_w - 0.36) / 2.0
-                        set_ph_rect(dual_phs[0], left=Inches(0.55), top=Inches(content_top), width=Inches(col_w_in), height=Inches(avail_h))
-                        set_ph_rect(dual_phs[1], left=Inches(0.55 + col_w_in + 0.36), top=Inches(content_top), width=Inches(col_w_in), height=Inches(avail_h))
-                    else:
-                        for dph in dual_phs[:2]:
-                            new_top = Inches(content_top) if dph.top < Inches(content_top) else dph.top
-                            new_h = max(Inches(1.5), Inches(content_bottom) - new_top) if (new_top + dph.height) > Inches(content_bottom) else dph.height
-                            if new_top != dph.top or new_h != dph.height:
-                                set_ph_rect(dph, top=new_top, height=new_h)
-                    right_hdr_color = c_highlight_ink if str(sl.get("section", "")).lower() in {"limitations", "limitation"} else c_positive_ink
+                    for dph in dual_phs[:2]:
+                        new_t = Inches(content_top) if dph.top < Inches(content_top) else dph.top
+                        new_h = max(Inches(1.5), Inches(content_bottom) - new_t) if (new_t + dph.height) > Inches(content_bottom) else dph.height
+                        if new_t != dph.top or new_h != dph.height:
+                            set_ph_rect(dph, top=new_t, height=new_h)
                     populate_bullets(dual_phs[0].text_frame, left_bullets, font_name, 14.5, c_dark, subheader=sl.get("left_title", ""), accent_color=c_accent_ink, box_w_in=dual_phs[0].width / 914400.0, box_h_in=dual_phs[0].height / 914400.0, is_placeholder=True)
-                    populate_bullets(dual_phs[1].text_frame, right_bullets, font_name, 14.5, c_dark, subheader=sl.get("right_title", ""), accent_color=right_hdr_color, box_w_in=dual_phs[1].width / 914400.0, box_h_in=dual_phs[1].height / 914400.0, is_placeholder=True)
+                    populate_bullets(dual_phs[1].text_frame, right_bullets, font_name, 14.5, c_dark, subheader=sl.get("right_title", ""), accent_color=c_highlight_ink if str(sl.get("section", "")).lower() in {"limitations", "limitation"} else c_positive_ink, box_w_in=dual_phs[1].width / 914400.0, box_h_in=dual_phs[1].height / 914400.0, is_placeholder=True)
                 else:
                     col_w = (avail_w - 0.36) / 2.0
                     lcard = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.55), Inches(content_top), Inches(col_w), Inches(avail_h))
@@ -805,7 +813,7 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                     lcard.fill.fore_color.rgb = c_surface
                     lcard.line.color.rgb = c_border
                     tb_l = slide.shapes.add_textbox(Inches(0.72), Inches(content_top + 0.14), Inches(col_w - 0.34), Inches(avail_h - 0.28))
-                    populate_bullets(tb_l.text_frame, left_bullets, font_name, 14.5, c_dark, subheader=sl.get("left_title", "Key Points"), accent_color=c_accent_ink, box_w_in=col_w - 0.34, box_h_in=avail_h - 0.28)
+                    populate_bullets(tb_l.text_frame, left_bullets, font_name, 14.5, c_tbl_ink, subheader=sl.get("left_title", "Key Points"), accent_color=c_accent_ink, box_w_in=col_w - 0.34, box_h_in=avail_h - 0.28)
 
                     rx = 0.55 + col_w + 0.36
                     rcard = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(rx), Inches(content_top), Inches(col_w), Inches(avail_h))
@@ -813,8 +821,7 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                     rcard.fill.fore_color.rgb = c_surface
                     rcard.line.color.rgb = c_highlight if str(sl.get("section", "")).lower() in {"limitations", "limitation"} else c_border
                     tb_r = slide.shapes.add_textbox(Inches(rx + 0.17), Inches(content_top + 0.14), Inches(col_w - 0.34), Inches(avail_h - 0.28))
-                    right_hdr_color = c_highlight_ink if str(sl.get("section", "")).lower() in {"limitations", "limitation"} else c_positive_ink
-                    populate_bullets(tb_r.text_frame, right_bullets, font_name, 14.5, c_dark, subheader=sl.get("right_title", "Evidence / Scope"), accent_color=right_hdr_color, box_w_in=col_w - 0.34, box_h_in=avail_h - 0.28)
+                    populate_bullets(tb_r.text_frame, right_bullets, font_name, 14.5, c_tbl_ink, subheader=sl.get("right_title", "Evidence / Scope"), accent_color=c_highlight_ink if str(sl.get("section", "")).lower() in {"limitations", "limitation"} else c_positive_ink, box_w_in=col_w - 0.34, box_h_in=avail_h - 0.28)
 
             else:
                 # Standard bullet content — genuinely reuse native template body placeholder (clamped above footer!)
@@ -824,13 +831,10 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                 if body_ph is not None:
                     reused_native_ph = True
                     kept_phs.add(body_ph.placeholder_format.idx)
-                    if sw_in > 11.5 and (body_ph.width / 914400.0) < sw_in * 0.74:
-                        set_ph_rect(body_ph, left=Inches(0.55), top=Inches(content_top), width=Inches(avail_w), height=Inches(avail_h))
-                    else:
-                        new_top = Inches(content_top) if body_ph.top < Inches(content_top) else body_ph.top
-                        new_h = max(Inches(1.8), Inches(content_bottom) - new_top) if (new_top + body_ph.height) > Inches(content_bottom) else body_ph.height
-                        if new_top != body_ph.top or new_h != body_ph.height:
-                            set_ph_rect(body_ph, top=new_top, height=new_h)
+                    new_t = Inches(content_top) if body_ph.top < Inches(content_top) else body_ph.top
+                    new_h = max(Inches(1.8), Inches(content_bottom) - new_t) if (new_t + body_ph.height) > Inches(content_bottom) else body_ph.height
+                    if new_t != body_ph.top or new_h != body_ph.height:
+                        set_ph_rect(body_ph, top=new_t, height=new_h)
                     populate_bullets(body_ph.text_frame, bullets, font_name, 16.0, c_dark, box_w_in=body_ph.width / 914400.0, box_h_in=body_ph.height / 914400.0, is_placeholder=True)
                 else:
                     tb_b = slide.shapes.add_textbox(Inches(0.65), Inches(content_top), Inches(avail_w - 0.2), Inches(avail_h))
@@ -848,13 +852,19 @@ def build_presentation(spec: Dict[str, Any], template_path: Optional[Path], font
                 pcit = tf_cit.paragraphs[0]
                 pcit.text = cit
                 for r in pcit.runs:
-                    set_run_font(r, font_name)
+                    r.font.name = font_name
                     r.font.size = Pt(10.0)
                     r.font.italic = True
                     r.font.color.rgb = c_muted
 
         # ---- STRUCTURED SPEAKER NOTES ----
         notes_txt = format_speaker_notes(sl.get("speaker_notes"))
+        if not notes_txt:
+            cit_hint = compact_citation(source_refs)
+            sec_label = str(sl.get("section") or ltype).replace("_", " ").title()
+            notes_txt = f"Presenter cue ({sec_label}): Walk through the main takeaway rather than reading on-screen text verbatim."
+            if cit_hint:
+                notes_txt += f"\nEvidence traceability: {cit_hint}"
         if notes_txt:
             ns = slide.notes_slide
             ns.notes_text_frame.text = notes_txt

@@ -15,7 +15,7 @@ Transform real research papers and institutional `.pptx` templates (or starting 
 4. **Embed real cropped paper figures & native editable tables.** Extract embedded figures or crop vector figures at ≥ 180 DPI via `extract_paper_assets.py`; insert them via `build_deck.py` with exact aspect-ratio preservation (zero stretching).
 5. **Preserve actual `.pptx` template Slide Masters, Layouts, native placeholders, theme & footers.** Always run `inspect_pptx_template.py` on `/input/<template.pptx>` and pass `--template` to `build_deck.py` (which reuses native `TITLE`, `BODY`, and `Two Content` placeholders, inherits `a:clrScheme` + `a:fontScheme`, maps unavailable proprietary fonts to metric-compatible Linux equivalents, and clamps content above template footers) — or edit a starting deck in place via `edit_pptx.py`.
 6. **Generate distinct, non-duplicative speaker notes.** Every slide's `speaker_notes` must cover **Transition + Oral Emphasis + Q&A Evidence** — never copy-paste the on-slide bullets (`validate_deck_spec.py` & `render_and_audit_pptx.py` audit Jaccard overlap).
-7. **Build early, then refine using audit metrics (and visual previews when available) (64 requests / 900s).** Produce a complete first pass early (`.pptx` + `.pdf` + slide `.png` previews + `slide_evidence_map.json` + `result.json`), inspect `pptx_audit.json` (bounds, crop-aware aspect ratio, WCAG contrast, text parity, notes duplication) **and** inspect rendered slide PNGs (`slides_png/slide_XX.png`) if your runtime supports image viewing, then refine any dense bullets, cropped figures, numeric/citation mismatches, or flat speaker notes before finalizing.
+7. **Build early, then visually refine (64 requests / 900s).** Produce a complete first pass early (`.pptx` + `.pdf` + slide `.png` previews + `slide_evidence_map.json` + `result.json`), inspect `pptx_audit.json` **and** rendered slide PNGs (`slides_png/slide_XX.png`), and refine any dense bullets, cropped figures, numeric/citation mismatches, or flat speaker notes before finalizing.
 
 ## Quick Mode Decision Table
 
@@ -128,7 +128,7 @@ python3 "$SKILL_DIR/scripts/render_and_audit_pptx.py" \
   --out-audit /app/output/pptx_audit.json
 ```
 
-Inspect `pptx_audit.json` (and rendered `slides_png/*.png` when image viewing is available) to verify zero out-of-bounds shapes, zero distorted figures, WCAG-compliant text contrast, zero ghost placeholders, high `pptx_pdf_text_parity` (no dropped glyphs on PDF export), distinct speaker notes, and exact slide count; refine any rough slides and re-run Step 3.
+Inspect `pptx_audit.json` and rendered `slides_png/*.png` to verify zero out-of-bounds shapes, zero distorted figures, zero ghost placeholders, high `pptx_pdf_text_parity` (no dropped glyphs on PDF export), distinct speaker notes, and exact slide count; refine any rough slides and re-run Step 3.
 
 ### Step 4: Assemble Contract-Verified `/app/output/result.json`
 

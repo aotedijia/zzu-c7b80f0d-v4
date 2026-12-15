@@ -51,25 +51,6 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def iter_all_shapes(shapes):
-    for sh in shapes:
-        yield sh
-        if getattr(sh, "shape_type", None) == 6 and hasattr(sh, "shapes"):
-            yield from iter_all_shapes(sh.shapes)
-
-
-def _shape_has_image(sh: Any) -> bool:
-    if getattr(sh, "shape_type", None) == 13:
-        return True
-    if getattr(sh, "shape_type", None) == 14:
-        try:
-            _ = sh.image.blob
-            return True
-        except Exception:
-            return False
-    return False
-
-
 def emu_in(val: Any) -> float:
     return round(float(val or 0) / EMU_PER_INCH, 3)
 
@@ -136,8 +117,7 @@ def inspect_pptx(pptx_path: Path) -> Dict[str, Any]:
         body_texts: List[str] = []
         img_cnt = 0
         tbl_cnt = 0
-        chart_cnt = 0
-        for sh in iter_all_shapes(slide.shapes):
+        for sh in slide.shapes:
             if sh.has_text_frame:
                 txt = sh.text_frame.text.strip()
                 if txt:
@@ -149,12 +129,10 @@ def inspect_pptx(pptx_path: Path) -> Dict[str, Any]:
                     for run in para.runs:
                         if run.font and run.font.name:
                             fonts_seen.add(run.font.name)
-            if _shape_has_image(sh):  # PICTURE or PicturePlaceholder
+            if sh.shape_type == 13:  # PICTURE
                 img_cnt += 1
             if sh.has_table:
                 tbl_cnt += 1
-            if getattr(sh, "has_chart", False):
-                chart_cnt += 1
         notes_txt = ""
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
             notes_txt = slide.notes_slide.notes_text_frame.text.strip()
@@ -165,7 +143,6 @@ def inspect_pptx(pptx_path: Path) -> Dict[str, Any]:
             "text_snippets": body_texts[:5],
             "image_count": img_cnt,
             "table_count": tbl_cnt,
-            "chart_count": chart_cnt,
             "notes_preview": notes_txt[:200],
             "shape_count": len(slide.shapes),
         })

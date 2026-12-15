@@ -48,54 +48,6 @@ def iter_all_shapes(shapes):
             yield from iter_all_shapes(sh.shapes)
 
 
-def set_ph_rect(ph: Any, left: Any = None, top: Any = None, width: Any = None, height: Any = None) -> None:
-    """Safely update placeholder geometry without triggering python-pptx's zero-xfrm teleport bug."""
-    ol, ot, ow, oh = ph.left, ph.top, ph.width, ph.height
-    ph.left = ol if left is None else int(left)
-    ph.top = ot if top is None else int(top)
-    ph.width = ow if width is None else int(width)
-    ph.height = oh if height is None else int(height)
-
-
-def set_run_font(run: Any, font_name: str) -> None:
-    """Bind both Latin (<a:latin>) and East Asian (<a:ea>) font families in valid OOXML order."""
-    from lxml import etree  # type: ignore
-
-    run.font.name = font_name
-    rPr = run._r.get_or_add_rPr()
-    a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
-    ea_tag = f"{{{a_ns}}}ea"
-    ea = rPr.find(ea_tag)
-    if ea is None:
-        ea = etree.Element(ea_tag)
-        latin = rPr.find(f"{{{a_ns}}}latin")
-        if latin is not None:
-            latin.addnext(ea)
-        else:
-            rPr.append(ea)
-    ea.set("typeface", font_name)
-
-
-def clear_extra_paragraphs(tf: Any) -> None:
-    """Remove trailing paragraphs beyond paragraph 0 so multi-line titles do not leave phantom lines."""
-    for p_extra in list(tf.paragraphs)[1:]:
-        el = p_extra._p
-        if el.getparent() is not None:
-            el.getparent().remove(el)
-
-
-def _shape_has_image(sh: Any) -> bool:
-    if getattr(sh, "shape_type", None) == 13:
-        return True
-    if getattr(sh, "shape_type", None) == 14:
-        try:
-            _ = sh.image.blob
-            return True
-        except Exception:
-            return False
-    return False
-
-
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -135,20 +87,14 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                 else:
                     rec["slide_number"] = sn
                     rec["before"] = target_sh.text_frame.text
-                    # Preserve run formatting on first paragraph and remove stale extra paragraphs
-                    clear_extra_paragraphs(target_sh.text_frame)
+                    # Preserve run formatting on first paragraph
                     p0 = target_sh.text_frame.paragraphs[0]
-                    new_t = str(op["new_title"])
                     if p0.runs:
-                        p0.runs[0].text = new_t
-                        if has_cjk(new_t):
-                            set_run_font(p0.runs[0], pick_font(new_t))
+                        p0.runs[0].text = str(op["new_title"])
                         for extra_r in p0.runs[1:]:
                             extra_r.text = ""
                     else:
-                        p0.text = new_t
-                        for r in p0.runs:
-                            set_run_font(r, pick_font(new_t))
+                        p0.text = str(op["new_title"])
                     rec["after"] = target_sh.text_frame.text
                     modified_slides.add(sn)
 
@@ -159,12 +105,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                 rec["status"], rec["error"] = "failed", f"Slide {sn} out of range."
             else:
                 body_sh = next(
-                    (
-                        s for s in sl.shapes
-                        if s.has_text_frame
-                        and s != sl.shapes.title
-                        and not any(tag in s.text_frame.text for tag in ("Source:", "来源：", "Key Claim:", "核心结论："))
-                    ),
+                    (s for s in sl.shapes if s.has_text_frame and s != sl.shapes.title and "Source:" not in s.text_frame.text and "Key Claim:" not in s.text_frame.text),
                     None,
                 )
                 if body_sh is None:
@@ -173,7 +114,6 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                     rec["slide_number"] = sn
                     rec["before"] = body_sh.text_frame.text[:300]
                     tf = body_sh.text_frame
-                    is_ph = bool(getattr(body_sh, "is_placeholder", False))
                     # Capture existing font style from first run if present
                     bullets_raw = op.get("bullets") or []
                     fname, fsize = pick_font(" ".join(str(b) for b in bullets_raw)), Pt(15)
@@ -185,28 +125,40 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                                 fsize = r.font.size
                             break
                         break
+                    is_ph = bool(getattr(body_sh, "is_placeholder", False))
                     tf.clear()
                     tf.word_wrap = True
-                    for bi, b in enumerate(bullets_raw):
+                    from pptx.oxml.ns import qn  # type: ignore
+                    from pptx.oxml.xmlchemy import OxmlElement  # type: ignore
+                    for bi, b in enumerate(op.get("bullets") or []):
                         p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
                         b_s = str(b).strip()
                         if is_ph:
-                            p.text = b_s.lstrip("•▪").strip() if b_s.startswith(("•", "▪")) else b_s
+                            p.text = b_s.lstrip("•▪- ").strip() if b_s.startswith(("• ", "▪ ", "- ")) else b_s
                         else:
                             p.text = f"• {b_s}" if not b_s.startswith(("•", "-", "▪")) else b_s
                         p.space_after = Pt(6)
                         for r in p.runs:
-                            set_run_font(r, fname)
+                            r.font.name = fname
                             r.font.size = fsize
+                            try:
+                                rPr = r._r.get_or_add_rPr()
+                                ea = rPr.find(qn("a:ea"))
+                                if ea is None:
+                                    ea = OxmlElement("a:ea")
+                                    latin = rPr.find(qn("a:latin"))
+                                    if latin is not None:
+                                        latin.addnext(ea)
+                                    else:
+                                        rPr.append(ea)
+                                ea.set("typeface", fname)
+                            except Exception:
+                                pass
                     rec["after"] = tf.text[:300]
                     modified_slides.add(sn)
 
         elif action == "replace_text":
             find_s, repl_s = str(op.get("find", "")), str(op.get("replace", ""))
-            if not find_s:
-                rec["status"], rec["error"] = "failed", "replace_text requires a non-empty 'find' string."
-                records.append(rec)
-                continue
             scope_sn = op.get("slide_number")
             hits = 0
             for s_i, sl in enumerate(prs.slides, start=1):
@@ -264,7 +216,7 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
             if sl is None or not img_p.exists():
                 rec["status"], rec["error"] = "failed", f"Invalid slide {sn} or missing image {img_p}."
             else:
-                old_pic = next((s for s in sl.shapes if _shape_has_image(s)), None)
+                old_pic = next((s for s in sl.shapes if s.shape_type == 13), None)
                 if old_pic is None:
                     rec["status"], rec["error"] = "failed", f"No picture shape on slide {sn}."
                 else:
@@ -332,40 +284,56 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
                 sl.shapes.title.text = title_s
                 for p in sl.shapes.title.text_frame.paragraphs:
                     for r in p.runs:
-                        set_run_font(r, fn_ins)
-                        r.font.size = Pt(24)
-                        r.font.bold = True
+                        r.font.name = fn_ins
             else:
                 tb_t = sl.shapes.add_textbox(Inches(0.6), Inches(0.3), Inches(prs.slide_width / 914400.0 - 1.2), Inches(0.75))
                 p0 = tb_t.text_frame.paragraphs[0]
                 p0.text = title_s
                 for r in p0.runs:
-                    set_run_font(r, fn_ins)
+                    r.font.name = fn_ins
                     r.font.size = Pt(22)
                     r.font.bold = True
             sh_ins_in = prs.slide_height / 914400.0
             if bullets_s:
                 bph = next((ph for ph in sl.placeholders if ph != sl.shapes.title and any(k in str(ph.placeholder_format.type).upper() for k in ("BODY", "OBJECT"))), None)
-                is_ins_ph = bph is not None
+                is_ins_ph = False
                 if bph is not None:
                     kept_ins.add(bph.placeholder_format.idx)
                     if (bph.top + bph.height) > Inches(sh_ins_in - 0.65):
-                        set_ph_rect(bph, height=max(Inches(1.8), Inches(sh_ins_in - 0.65) - bph.top))
+                        cur_l, cur_t, cur_w = int(bph.left), int(bph.top), int(bph.width)
+                        new_h = int(max(Inches(1.8), Inches(sh_ins_in - 0.65) - bph.top))
+                        bph.left, bph.top, bph.width, bph.height = cur_l, cur_t, cur_w, new_h
                     tf_b = bph.text_frame
+                    is_ins_ph = True
                 else:
                     tf_b = sl.shapes.add_textbox(Inches(0.65), Inches(1.4), Inches(prs.slide_width / 914400.0 - 1.3), Inches(max(2.0, sh_ins_in - 2.1))).text_frame
                 tf_b.clear()
                 tf_b.word_wrap = True
+                from pptx.oxml.ns import qn  # type: ignore
+                from pptx.oxml.xmlchemy import OxmlElement  # type: ignore
                 for bi, b in enumerate(bullets_s):
                     p = tf_b.paragraphs[0] if bi == 0 else tf_b.add_paragraph()
                     bs = str(b).strip()
                     if is_ins_ph:
-                        p.text = bs.lstrip("•▪").strip() if bs.startswith(("•", "▪")) else bs
+                        p.text = bs.lstrip("•▪- ").strip() if bs.startswith(("• ", "▪ ", "- ")) else bs
                     else:
                         p.text = f"• {bs}" if not bs.startswith(("•", "-", "▪")) else bs
                     for r in p.runs:
-                        set_run_font(r, fn_ins)
+                        r.font.name = fn_ins
                         r.font.size = Pt(15)
+                        try:
+                            rPr = r._r.get_or_add_rPr()
+                            ea = rPr.find(qn("a:ea"))
+                            if ea is None:
+                                ea = OxmlElement("a:ea")
+                                latin = rPr.find(qn("a:latin"))
+                                if latin is not None:
+                                    latin.addnext(ea)
+                                else:
+                                    rPr.append(ea)
+                            ea.set("typeface", fn_ins)
+                        except Exception:
+                            pass
             for ph_u in list(sl.placeholders):
                 if ph_u.placeholder_format.idx in kept_ins:
                     continue
@@ -394,19 +362,12 @@ def apply_ops(prs: Any, ops: List[Dict[str, Any]]) -> Dict[str, Any]:
             else:
                 sw_in = prs.slide_width / 914400.0
                 sh_in = prs.slide_height / 914400.0
-                footer_tops = [
-                    sh_p.top / 914400.0
-                    for sh_p in sl.placeholders
-                    if any(k in str(sh_p.placeholder_format.type).upper() for k in ("FOOTER", "SLIDE_NUMBER", "DATE"))
-                    and (sh_p.top / 914400.0) > sh_in * 0.75
-                ]
-                cit_y = (min(footer_tops) - 0.34) if footer_tops else (sh_in - 0.44)
-                tb = sl.shapes.add_textbox(Inches(0.55), Inches(cit_y), Inches(sw_in - 1.5), Inches(0.32))
+                tb = sl.shapes.add_textbox(Inches(0.55), Inches(sh_in - 0.44), Inches(sw_in - 1.5), Inches(0.32))
                 p = tb.text_frame.paragraphs[0]
                 cit_txt = str(op.get("citation") or "")
                 p.text = cit_txt
                 for r in p.runs:
-                    set_run_font(r, pick_font(cit_txt))
+                    r.font.name = pick_font(cit_txt)
                     r.font.size = Pt(10.0)
                     r.font.italic = True
                     r.font.color.rgb = RGBColor(0x47, 0x55, 0x69)

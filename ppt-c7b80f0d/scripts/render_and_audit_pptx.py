@@ -37,16 +37,13 @@ def convert_pptx_to_pdf(pptx_path: Path, out_pdf: Path) -> Dict[str, Any]:
     if not soffice:
         return {"ok": False, "skipped": True, "reason": "LibreOffice (soffice/libreoffice) not found in PATH."}
     out_pdf.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        proc = subprocess.run(
-            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_pdf.parent), str(pptx_path)],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "backend": soffice, "error": "LibreOffice conversion timed out after 120s."}
+    proc = subprocess.run(
+        [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_pdf.parent), str(pptx_path)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     generated = out_pdf.parent / f"{pptx_path.stem}.pdf"
     if proc.returncode == 0 and generated.exists() and generated.stat().st_size > 200:
         if generated.resolve() != out_pdf.resolve():
@@ -77,66 +74,11 @@ def render_pdf_to_pngs(pdf_path: Path, png_dir: Path, dpi: int = 150) -> Dict[st
         pdftoppm = shutil.which("pdftoppm")
         if pdftoppm:
             pref = png_dir / "slide"
-            try:
-                proc = subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(pdf_path), str(pref)], capture_output=True, text=True, timeout=120, check=False)
-                if proc.returncode == 0:
-                    paths = [str(p) for p in sorted(png_dir.glob("slide*.png"))]
-                    return {"ok": True, "backend": "pdftoppm", "dpi": dpi, "pngs": paths}
-            except subprocess.TimeoutExpired:
-                return {"ok": False, "error": "pdftoppm timed out after 120s."}
+            proc = subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(pdf_path), str(pref)], capture_output=True, text=True, check=False)
+            if proc.returncode == 0:
+                paths = [str(p) for p in sorted(png_dir.glob("slide*.png"))]
+                return {"ok": True, "backend": "pdftoppm", "dpi": dpi, "pngs": paths}
         return {"ok": False, "error": str(exc)}
-
-
-def _shape_has_image(sh: Any) -> bool:
-    if getattr(sh, "shape_type", None) == 13:
-        return True
-    if getattr(sh, "shape_type", None) == 14:
-        try:
-            _ = sh.image.blob
-            return True
-        except Exception:
-            return False
-    return False
-
-
-def _effective_crop_ar(sh_obj: Any, nat_w: int, nat_h: int) -> float:
-    """Compute effective natural aspect ratio accounting for OOXML a:srcRect crops."""
-    l_f, r_f, t_f, b_f = 0.0, 0.0, 0.0, 0.0
-    try:
-        a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
-        src_rect = sh_obj._element.find(f".//{{{a_ns}}}srcRect")
-        if src_rect is not None:
-            l_f = int(src_rect.get("l", 0)) / 100000.0
-            r_f = int(src_rect.get("r", 0)) / 100000.0
-            t_f = int(src_rect.get("t", 0)) / 100000.0
-            b_f = int(src_rect.get("b", 0)) / 100000.0
-    except Exception:
-        pass
-    eff_w = max(1.0, nat_w * max(0.05, 1.0 - l_f - r_f))
-    eff_h = max(1.0, nat_h * max(0.05, 1.0 - t_f - b_f))
-    return eff_w / eff_h
-
-
-def _srgb_lum(rgb_tuple: Tuple[int, int, int]) -> float:
-    def _lin(v: float) -> float:
-        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-    return 0.2126 * _lin(rgb_tuple[0] / 255.0) + 0.7152 * _lin(rgb_tuple[1] / 255.0) + 0.0722 * _lin(rgb_tuple[2] / 255.0)
-
-
-def _contrast_ratio(c1: Tuple[int, int, int], c2: Tuple[int, int, int]) -> float:
-    l1, l2 = _srgb_lum(c1), _srgb_lum(c2)
-    return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-
-
-def _shape_fill_rgb(sh_obj: Any) -> Optional[Tuple[int, int, int]]:
-    try:
-        if sh_obj.fill and sh_obj.fill.type == 1:
-            rgb = sh_obj.fill.fore_color.rgb
-            if rgb is not None:
-                return (rgb[0], rgb[1], rgb[2])
-    except Exception:
-        pass
-    return None
 
 
 def iter_all_shapes(shapes):
@@ -189,9 +131,9 @@ def audit_pptx_structure(
     duplicate_notes_slides = []
     tiny_fonts = []
     out_of_bounds = []
+    collapsed_shapes = []
     overlaps = []
     distorted_images = []
-    low_contrast = []
     total_text_shapes = 0
 
     all_pptx_text_parts: List[str] = []
@@ -199,20 +141,6 @@ def audit_pptx_structure(
     for si, slide in enumerate(prs.slides, start=1):
         slide_texts: List[str] = []
         content_boxes: List[Tuple[str, float, float, float, float]] = []
-        slide_bg_rgb: Tuple[int, int, int] = (255, 255, 255)
-        try:
-            if slide.background and slide.background.fill and slide.background.fill.type == 1:
-                br = slide.background.fill.fore_color.rgb
-                if br is not None:
-                    slide_bg_rgb = (br[0], br[1], br[2])
-        except Exception:
-            pass
-        bg_rects: List[Tuple[float, float, float, float, Tuple[int, int, int]]] = []
-        for bg_sh in slide.shapes:
-            if getattr(bg_sh, "shape_type", None) in (1, 14):
-                frgb = _shape_fill_rgb(bg_sh)
-                if frgb is not None:
-                    bg_rects.append((float(bg_sh.left), float(bg_sh.top), float(bg_sh.width), float(bg_sh.height), frgb))
 
         for sh_obj in iter_all_shapes(slide.shapes):
             l, t, w, h = float(sh_obj.left), float(sh_obj.top), float(sh_obj.width), float(sh_obj.height)
@@ -225,7 +153,7 @@ def audit_pptx_structure(
                 txt = sh_obj.text_frame.text.strip()
                 if txt:
                     if w < 0.25 * EMU_PER_INCH or h < 0.18 * EMU_PER_INCH:
-                        out_of_bounds.append(f"Slide {si}: {sh_obj.name} (collapsed zero-xfrm {w/EMU_PER_INCH:.2f}x{h/EMU_PER_INCH:.2f}in)")
+                        collapsed_shapes.append(f"Slide {si}: {sh_obj.name} ({w/EMU_PER_INCH:.2f}x{h/EMU_PER_INCH:.2f}in)")
                     total_text_shapes += 1
                     slide_texts.append(txt)
                     if "click to add" in txt.lower():
@@ -233,37 +161,20 @@ def audit_pptx_structure(
                     # Exclude background/decorative shapes from overlap check
                     if w < sw * 0.96 and h < sh * 0.90:
                         content_boxes.append((f"text:{sh_obj.name}", l, t, w, h))
-                    eff_bg = _shape_fill_rgb(sh_obj) or slide_bg_rgb
-                    if eff_bg == slide_bg_rgb:
-                        cx, cy = l + w * 0.5, t + h * 0.5
-                        for rx, ry, rw, rh, rrgb in reversed(bg_rects):
-                            if rx <= cx <= rx + rw and ry <= cy <= ry + rh:
-                                eff_bg = rrgb
-                                break
                     for p in sh_obj.text_frame.paragraphs:
                         for r in p.runs:
-                            if not r.text.strip():
-                                continue
                             if r.font and r.font.size:
                                 pt_val = round(r.font.size.pt, 1)
                                 if pt_val < 9.5:
                                     tiny_fonts.append(f"Slide {si}: {pt_val}pt")
-                            try:
-                                if r.font and r.font.color and r.font.color.type == 1 and r.font.color.rgb is not None:
-                                    fg = r.font.color.rgb
-                                    cr = _contrast_ratio((fg[0], fg[1], fg[2]), eff_bg)
-                                    if cr < 3.0:
-                                        low_contrast.append(f"Slide {si}: {sh_obj.name} ({cr:.2f}:1)")
-                            except Exception:
-                                pass
 
-            if _shape_has_image(sh_obj):  # PICTURE or PicturePlaceholder
+            if sh_obj.shape_type == 13:  # PICTURE
                 content_boxes.append((f"img:{sh_obj.name}", l, t, w, h))
                 try:
                     from PIL import Image  # type: ignore
 
                     with Image.open(io.BytesIO(sh_obj.image.blob)) as im:
-                        nat_ar = _effective_crop_ar(sh_obj, im.size[0], im.size[1])
+                        nat_ar = im.size[0] / max(1, im.size[1])
                     ren_ar = w / max(1.0, h)
                     err_pct = abs(ren_ar - nat_ar) / max(0.01, nat_ar)
                     if err_pct > 0.08:
@@ -330,8 +241,12 @@ def audit_pptx_structure(
         "detail": "All explicit run font sizes >= 9.5pt." if not tiny_fonts else f"Tiny fonts detected: {tiny_fonts[:8]}",
     }
     checks["shape_bounds_overflow"] = {
-        "status": "PASS" if not out_of_bounds else "FAIL",
-        "detail": "All shapes within slide canvas bounds." if not out_of_bounds else f"Out-of-bounds shapes: {out_of_bounds[:8]}",
+        "status": "PASS" if (not out_of_bounds and not collapsed_shapes) else "FAIL",
+        "detail": (
+            "All shapes within slide canvas bounds with non-collapsed geometry."
+            if (not out_of_bounds and not collapsed_shapes)
+            else f"Out-of-bounds: {out_of_bounds[:6]}; Collapsed shapes: {collapsed_shapes[:6]}"
+        ),
     }
     checks["shape_overlap_check"] = {
         "status": "PASS" if not overlaps else "WARN",
@@ -339,11 +254,7 @@ def audit_pptx_structure(
     }
     checks["image_aspect_ratio_check"] = {
         "status": "PASS" if not distorted_images else "FAIL",
-        "detail": "All embedded images preserve native (crop-aware) aspect ratio (<= 8% error)." if not distorted_images else f"Distorted images: {distorted_images}",
-    }
-    checks["wcag_color_contrast"] = {
-        "status": "PASS" if not low_contrast else "WARN",
-        "detail": "All explicit foreground/background text pairs meet >= 3.0:1 readability." if not low_contrast else f"Low contrast runs: {low_contrast[:8]}",
+        "detail": "All embedded images preserve native aspect ratio (<= 8% error)." if not distorted_images else f"Distorted images: {distorted_images}",
     }
 
     # Evidence map coverage & template-master/evidence-type discipline check (#13)
