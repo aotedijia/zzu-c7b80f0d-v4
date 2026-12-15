@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0.0",
+  "pacing_presets": {
+    "flash_5min": {
+      "label": "5-Minute Lightning / Flash Talk",
+      "duration_min": 5,
+      "min_slides": 4,
+      "max_slides": 6,
+      "target_slides": 5,
+      "notes_words_per_slide": [55, 110],
+      "required_sections": ["title", "problem", "method", "results", "conclusion"]
+    },
+    "conference_10min": {
+      "label": "10-Minute Conference Presentation",
+      "duration_min": 10,
+      "min_slides": 8,
+      "max_slides": 12,
+      "target_slides": 10,
+      "notes_words_per_slide": [80, 150],
+      "required_sections": ["title", "problem", "method", "results", "limitations", "conclusion"]
+    },
+    "conference_15min": {
+      "label": "15-Minute Full Paper Talk",
+      "duration_min": 15,
+      "min_slides": 11,
+      "max_slides": 16,
+      "target_slides": 13,
+      "notes_words_per_slide": [90, 165],
+      "required_sections": ["title", "problem", "method", "setup", "results", "ablation", "limitations", "conclusion"]
+    },
+    "seminar_25min": {
+      "label": "25-Minute Group Seminar / Deep Dive",
+      "duration_min": 25,
+      "min_slides": 16,
+      "max_slides": 24,
+      "target_slides": 20,
+      "notes_words_per_slide": [100, 180],
+      "required_sections": ["title", "problem", "related_work", "method", "setup", "results", "ablation", "limitations", "conclusion"]
+    },
+    "defense_30min": {
+      "label": "30-Minute Thesis / Grant Defense",
+      "duration_min": 30,
+      "min_slides": 18,
+      "max_slides": 28,
+      "target_slides": 22,
+      "notes_words_per_slide": [100, 185],
+      "required_sections": ["title", "problem", "method", "results", "limitations", "conclusion"]
+    }
+  },
+  "typography": {
+    "slide_width_in": 13.333,
+    "slide_height_in": 7.5,
+    "min_title_pt": 18.0,
+    "default_title_pt": 24.0,
+    "min_body_pt": 13.0,
+    "default_body_pt": 16.0,
+    "min_caption_pt": 10.0,
+    "default_caption_pt": 11.0,
+    "default_latin_font": "Arial",
+    "cjk_fallback_fonts": ["Noto Sans CJK SC", "Microsoft YaHei", "WenQuanYi Micro Hei", "SimHei", "DejaVu Sans"]
+  },
+  "density_limits": {
+    "max_bullets_per_slide": 5,
+    "max_words_per_bullet": 22,
+    "max_cjk_chars_per_bullet": 36,
+    "max_title_chars": 78,
+    "max_notes_slide_jaccard": 0.62
+  },
+  "fallback_theme": {
+    "primary": "#1E3A8A",
+    "accent": "#0072B2",
+    "highlight": "#D55E00",
+    "positive": "#009E73",
+    "text_dark": "#0F172A",
+    "text_muted": "#475569",
+    "surface_light": "#F8FAFC",
+    "border": "#CBD5E1",
+    "white": "#FFFFFF"
+  },
+  "evidence_types": [
+    "experimental_data",
+    "schematic",
+    "prior_work",
+    "method",
+    "theoretical",
+    "limitation",
+    "metadata"
+  ]
+}

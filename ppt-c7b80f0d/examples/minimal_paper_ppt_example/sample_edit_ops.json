@@ -1,0 +1,23 @@
+{
+  "operations": [
+    {
+      "op": "update_title",
+      "slide_number": 6,
+      "new_title": "Limitations, Boundary Conditions & Key Takeaways",
+      "reason": "Sharpen closing slide headline"
+    },
+    {
+      "op": "replace_text",
+      "slide_number": 4,
+      "find": "Linear Baseline (B1)",
+      "replace": "Linear Approx. (B1)",
+      "reason": "Keep table row naming concise across slides"
+    },
+    {
+      "op": "update_notes",
+      "slide_number": 6,
+      "new_notes": "[Transition] Let us close by contrasting our validated speedup against the exact MSA-depth regime.\n[Oral Emphasis] Stress that orphan proteins still drop by 8.2%.\n[Q&A Evidence] Section 4 (p. 1) documents the >=30 MSA depth threshold.",
+      "reason": "Refine closing speaker cues"
+    }
+  ]
+}

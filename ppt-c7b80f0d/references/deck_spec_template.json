@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "case_id": "<COPY_EXACT_CASE_ID_FROM_CASE_JSON>",
+  "deck_title": "<Exact Paper Title from Source>",
+  "subtitle": "<Authors | Venue/Year | Talk Context>",
+  "audience": "<e.g., domain_peers / interdisciplinary / thesis_committee>",
+  "duration_minutes": 10,
+  "target_slide_count": 10,
+  "pacing_preset": "conference_10min",
+  "template_pptx": "",
+  "sources": [
+    {"id": "P1", "file": "/input/<paper.pdf>", "notes": "Primary research paper"}
+  ],
+  "slides": [
+    {
+      "slide_number": 1,
+      "section": "title",
+      "layout_type": "title",
+      "layout_index": 0,
+      "title": "<Exact Paper Title>",
+      "subtitle": "<Authors & Affiliation (from paper p. 1)>",
+      "claim": "<One-sentence core contribution>",
+      "bullets": [],
+      "speaker_notes": {
+        "transition": "Welcome audience and frame the central scientific question.",
+        "emphasis": "Highlight the paper's core contribution and practical scope.",
+        "qa_backup": "Citation details verbatim from page 1."
+      },
+      "source_refs": [
+        {"file": "<paper.pdf>", "page": 1, "section": "Title/Abstract", "figure_or_table": "", "evidence_type": "metadata", "quote": "<quote>"}
+      ]
+    },
+    {
+      "slide_number": 2,
+      "section": "results",
+      "layout_type": "figure_focus",
+      "layout_index": 1,
+      "title": "<Claim-driven action headline>",
+      "claim": "<Quantitative finding with exact units>",
+      "bullets": [
+        "<Concise takeaway 1 (<=18 words)>",
+        "<Concise takeaway 2 with exact metric & unit>"
+      ],
+      "figure": {
+        "image_path": "/app/work/extracted_figures/<fig_file>.png",
+        "caption": "Fig. 2 (p. 5): <Caption & units verbatim from paper>",
+        "evidence_type": "experimental_data"
+      },
+      "speaker_notes": {
+        "transition": "Having introduced the method, we now examine primary benchmark outcomes.",
+        "emphasis": "Direct audience attention to the upper-right region of Fig. 2 showing exact gain.",
+        "qa_backup": "Sample size n and control baseline conditions from Section 4 (p. 5)."
+      },
+      "source_refs": [
+        {"file": "<paper.pdf>", "page": 5, "section": "Section 4", "figure_or_table": "Fig. 2", "evidence_type": "experimental_data", "quote": "<exact quote>"}
+      ]
+    }
+  ],
+  "uncertainties": []
+}

@@ -1,0 +1,71 @@
+{
+  "_example_notice": "ILLUSTRATIVE SYNTHETIC EXAMPLE OUTPUT — NOT A FORMAL BENCHMARK RESULT. Matches exact schema emitted by scripts/build_result_json.py.",
+  "schema_version": "1.0.0",
+  "case_id": "SYNTHETIC_DEMO_PAPER_PPT",
+  "status": "completed",
+  "generated_at_utc": "2026-01-01T00:00:00+00:00",
+  "summary": "[Synthetic Example] Generated 6-slide template-preserving academic PPTX reusing native placeholders, native table, aspect-ratio-locked figures, 3-part non-duplicative speaker notes, slide_evidence_map.json, and 13-point cross-format audit PASS.",
+  "editable_source": [
+    {
+      "path": "/app/output/demo_talk.pptx",
+      "exists": true,
+      "bytes": 148200,
+      "sha256": "<computed_at_runtime_sha256>"
+    }
+  ],
+  "exports": [
+    {
+      "path": "/app/output/demo_talk.pdf",
+      "exists": true,
+      "bytes": 215400,
+      "sha256": "<computed_at_runtime_sha256>"
+    }
+  ],
+  "slide_evidence_map": "/app/output/slide_evidence_map.json",
+  "sources": [
+    {
+      "id": "P1",
+      "file": "sample_paper.md",
+      "title": "Synthetic Mini-Paper Walkthrough"
+    }
+  ],
+  "provenance_and_changes": {
+    "evidence_map_path": "/app/output/slide_evidence_map.json",
+    "mapped_slide_count": 6,
+    "change_log_path": null,
+    "change_log_summary": null
+  },
+  "audit_summary": {
+    "audit_path": "/app/output/pptx_audit.json",
+    "overall_status": "PASS",
+    "checks": {
+      "pptx_valid_openable": "PASS",
+      "slide_count_compliance": "PASS",
+      "editable_text_present": "PASS",
+      "speaker_notes_quality": "PASS",
+      "font_size_legibility": "PASS",
+      "shape_bounds_overflow": "PASS",
+      "shape_overlap_check": "PASS",
+      "image_aspect_ratio_check": "PASS",
+      "evidence_map_coverage": "PASS",
+      "template_master_and_evidence_typing": "PASS",
+      "pdf_export_sanity": "PASS",
+      "pptx_pdf_text_parity": "PASS",
+      "png_visual_sanity": "PASS"
+    }
+  },
+  "uncertainties": [
+    "All values in this file are synthetic illustrative examples."
+  ],
+  "output_contract_check": {
+    "expected_keys": [
+      "case_id",
+      "status",
+      "editable_source",
+      "exports",
+      "slide_evidence_map",
+      "uncertainties"
+    ],
+    "missing_keys": []
+  }
+}

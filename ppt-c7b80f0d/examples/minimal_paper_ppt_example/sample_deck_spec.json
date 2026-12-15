@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.0.0",
+  "case_id": "EXAMPLE-PPT-001",
+  "deck_title": "Sparse-Attention Distillation for Fast Protein Contact Prediction",
+  "subtitle": "A. Chen, B. Lin, C. Zhao | Illustrative Example Only (Synthetic Paper)",
+  "audience": "computational_biology_peers",
+  "duration_minutes": 10,
+  "target_slide_count": 6,
+  "pacing_preset": "conference_10min",
+  "sources": [
+    {"id": "P1", "file": "sample_paper.md", "notes": "Synthetic illustrative paper"}
+  ],
+  "slides": [
+    {
+      "slide_number": 1,
+      "section": "title",
+      "layout_type": "title",
+      "title": "Sparse-Attention Distillation for Fast Protein Contact Prediction",
+      "subtitle": "A. Chen, B. Lin, C. Zhao — Synthetic Benchmark Lab (Example Only)",
+      "claim": "3.2x faster long-chain contact prediction within 0.7% of full-attention precision",
+      "bullets": [],
+      "speaker_notes": {
+        "transition": "Good afternoon everyone; today I will walk through how we accelerate long-chain protein contact inference without sacrificing accuracy.",
+        "emphasis": "Keep one headline number in mind: 3.2x faster inference on long multi-domain chains on a single academic GPU.",
+        "qa_backup": "This is a synthetic illustrative walkthrough demonstrating the paper-to-academic-ppt Skill contract."
+      },
+      "source_refs": [
+        {"file": "sample_paper.md", "page": 1, "section": "Title", "figure_or_table": "", "evidence_type": "metadata", "quote": "Sparse-Attention Distillation for Fast Protein Contact Prediction"}
+      ]
+    },
+    {
+      "slide_number": 2,
+      "section": "problem",
+      "layout_type": "two_column",
+      "title": "Quadratic Memory Limits Long-Protein Inference on Single GPUs",
+      "claim": "Existing fast baselines trade away 6.4% long-range contact precision",
+      "left_title": "Full-Attention Bottleneck",
+      "left_bullets": [
+        "Evoformer pairwise modules scale O(L^2) in GPU memory",
+        "Multi-domain chains (>1,200 residues) exhaust single 40 GB GPUs",
+        "Full teacher requires 34.2 GB peak VRAM and 19.6 s/protein"
+      ],
+      "right_title": "Prior Approximation Trade-off",
+      "right_bullets": [
+        "Linear-attention baseline (B1) cuts latency by 2.1x",
+        "Drops Top-L/5 long-range precision by 6.4 percentage points",
+        "Need accuracy retention alongside >3x hardware speedup"
+      ],
+      "speaker_notes": {
+        "transition": "Let us start by framing why academic labs struggle to run full pairwise models on large multi-domain complexes.",
+        "emphasis": "Contrast the two columns: full models hit hardware memory walls, whereas existing linear approximations lose critical long-range contacts.",
+        "qa_backup": "Baseline B1 figures come strictly from Section 1 & Table 1 (prior work, not our method): 75.0% vs 81.4% teacher."
+      },
+      "source_refs": [
+        {"file": "sample_paper.md", "page": 1, "section": "Section 1 Introduction", "figure_or_table": "Table 1", "evidence_type": "prior_work", "quote": "Prior linear-attention approximations reduce latency by 2.1x but drop Top-L/5 precision by 6.4 percentage points"}
+      ]
+    },
+    {
+      "slide_number": 3,
+      "section": "method",
+      "layout_type": "content",
+      "title": "SAAD Distills Teacher Pairwise Maps Through 64 Conserved Anchors",
+      "claim": "MSA-entropy anchor selection preserves global structural couplings in O(kL)",
+      "bullets": [
+        "Stage 1: Rank residues by MSA column entropy to select k = 64 conserved anchors",
+        "Stage 2: Route pairwise message passing strictly through anchor-to-residue edges",
+        "Training: Distill pairwise attention distributions from frozen full teacher via KL loss",
+        "Note: Figure 1 depicts conceptual workflow (schematic, not experimental benchmark)"
+      ],
+      "speaker_notes": {
+        "transition": "To bridge that accuracy-speed gap, we exploit evolutionary conservation inside multiple sequence alignments.",
+        "emphasis": "Clarify that Figure 1 is our architectural blueprint; evolutionary conserved sites act as structural hubs carrying long-range co-evolutionary signal.",
+        "qa_backup": "If asked why k=64: chosen as the default trade-off in Section 2; teacher weights stay frozen during distillation."
+      },
+      "source_refs": [
+        {"file": "sample_paper.md", "page": 1, "section": "Section 2 Method", "figure_or_table": "Figure 1", "evidence_type": "schematic", "quote": "selects k=64 conserved anchor residues via MSA entropy and distills pairwise attention maps"}
+      ]
+    },
+    {
+      "slide_number": 4,
+      "section": "results",
+      "layout_type": "table_slide",
+      "title": "SAAD Achieves 3.2x Speedup and 63.7% Lower VRAM at 80.7% Precision",
+      "claim": "Retains 80.7% vs. 81.4% teacher precision on 148 long-chain proteins (600-1,600 aa)",
+      "table": {
+        "headers": ["Model", "Top-L/5 Precision (%)", "Peak GPU VRAM (GB)", "Latency (s/protein)"],
+        "rows": [
+          ["Full Teacher", "81.4", "34.2", "19.6"],
+          ["Linear Baseline (B1)", "75.0", "11.8", "9.3"],
+          ["SAAD (Ours, k=64)", "80.7", "12.4", "6.1"]
+        ],
+        "highlight_row": 2
+      },
+      "bullets": [
+        "Evaluated on 148 non-redundant long chains (600-1,600 residues, single A100-40GB, n = 3 runs)",
+        "Outperforms Linear Baseline B1 (80.7% vs. 75.0% precision; 6.1 s vs. 9.3 s latency)"
+      ],
+      "speaker_notes": {
+        "transition": "Turning to quantitative validation, Table 1 compares our distilled model directly against both the frozen teacher and prior linear baseline.",
+        "emphasis": "Draw attention to the highlighted bottom row: we retain 80.7% precision while cutting memory nearly in thirds and accelerating runtime to 6.1 seconds.",
+        "qa_backup": "Hardware condition: single NVIDIA A100-40GB GPU averaged over 3 repeated inference runs on 148 non-redundant chains."
+      },
+      "source_refs": [
+        {"file": "sample_paper.md", "page": 1, "section": "Section 3 Results", "figure_or_table": "Table 1", "evidence_type": "experimental_data", "quote": "SAAD (Ours, k=64): 80.7% precision, 12.4 GB memory, 6.1 s latency"}
+      ]
+    },
+    {
+      "slide_number": 5,
+      "section": "ablation",
+      "layout_type": "content",
+      "title": "Precision Remains Above 79% Across Chains Up to 1,500 Residues",
+      "claim": "Figure 2 confirms stable long-range contact recovery across extreme chain lengths",
+      "bullets": [
+        "Scaling curve (Figure 2) tracks Top-L/5 precision from 600 to 1,500 residues",
+        "Anchor distillation avoids steep accuracy decay seen in fixed-window sparse baselines",
+        "Fits comfortably within 12.4 GB VRAM budget even on multi-domain targets"
+      ],
+      "speaker_notes": {
+        "transition": "A natural question is whether 64 fixed anchors saturate on the very longest proteins in our benchmark.",
+        "emphasis": "Walk through the length-scaling trend in Figure 2, showing accuracy holds above 79% even near 1,500 residues.",
+        "qa_backup": "Exact length range tested is 600-1,600 residues; chains above 1,600 residues were not benchmarked in this study."
+      },
+      "source_refs": [
+        {"file": "sample_paper.md", "page": 1, "section": "Section 3 Results", "figure_or_table": "Figure 2", "evidence_type": "experimental_data", "quote": "Figure 2: Precision vs. chain length scaling curves showing SAAD maintains >79% Top-L/5 precision up to 1,500 residues"}
+      ]
+    },
+    {
+      "slide_number": 6,
+      "section": "limitations",
+      "layout_type": "two_column",
+      "title": "Limitations & Practical Takeaways for Academic Deployment",
+      "claim": "High speedup holds when MSA depth >= 30; orphan proteins remain open",
+      "left_title": "Key Takeaways",
+      "left_bullets": [
+        "3.2x faster inference and 63.7% less VRAM than full teacher",
+        "80.7% Top-L/5 precision across 148 long-chain test proteins",
+        "Enables single-GPU screening of large multi-domain families"
+      ],
+      "right_title": "Honest Scope & Limitations",
+      "right_bullets": [
+        "Requires MSA depth >= 30 sequences for reliable anchor entropy",
+        "Orphan single-sequence proteins suffer an 8.2% precision drop",
+        "Future work: learned sequence-only anchor predictors"
+      ],
+      "speaker_notes": {
+        "transition": "Before taking questions, I want to be completely transparent about where our method breaks down.",
+        "emphasis": "Summarize the three practical gains on the left, then highlight the MSA-depth boundary on the right so practitioners know when to fall back.",
+        "qa_backup": "The 8.2% drop on orphan proteins is reported directly in Section 4 (Limitations); no single-sequence workaround was evaluated here."
+      },
+      "source_refs": [
+        {"file": "sample_paper.md", "page": 1, "section": "Section 4 Limitations", "figure_or_table": "", "evidence_type": "limitation", "quote": "relies on MSA depth >= 30 sequences; performance on orphan single-sequence proteins drops by 8.2%"}
+      ]
+    }
+  ],
+  "uncertainties": [
+    {
+      "slide_number": 5,
+      "severity": "info",
+      "reason": "Synthetic walkthrough text references Figure 2 without an attached bitmap; in real PDF cases extract_paper_assets.py crops and embeds the actual Figure 2 image."
+    }
+  ]
+}
