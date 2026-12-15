@@ -74,7 +74,7 @@ def render_pdf_to_pngs(pdf_path: Path, png_dir: Path, dpi: int = 150) -> Dict[st
         pdftoppm = shutil.which("pdftoppm")
         if pdftoppm:
             pref = png_dir / "slide"
-            proc = subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(pdf_path), str(pref)], capture_output=True, text=True, check=False)
+            proc = subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(pdf_path), str(pref)], capture_output=True, text=True, timeout=60, check=False)
             if proc.returncode == 0:
                 paths = [str(p) for p in sorted(png_dir.glob("slide*.png"))]
                 return {"ok": True, "backend": "pdftoppm", "dpi": dpi, "pngs": paths}
